@@ -8,7 +8,7 @@ A web-based system for managing repair tickets, customer records, repair service
 
 ![Latest archived version](https://img.shields.io/badge/version-v2.6.3-blue?style=flat-square) ![PHP](https://img.shields.io/badge/PHP-Application-777BB4?style=flat-square) ![Repository](https://img.shields.io/badge/repository-private-grey?style=flat-square)
 
-### What's new
+### What's new in v2.6.3
 
 - Improved mobile layout and text wrapping.
 - Corrected branding on standalone authentication pages.
@@ -27,9 +27,39 @@ A web-based system for managing repair tickets, customer records, repair service
 | Feedback | Collect customer ratings and feedback |
 | Business reporting | Profit reports and data exports |
 
-### Preview
+## System showcase
 
-Screenshots of the latest system will be added here.
+> Captures from v2.6.3 using test records. Identifying account and ticket details are masked; displayed figures and reviews are illustrative, not verified business results.
+
+### Owner dashboard
+
+![Owner dashboard — light mode](docs/screenshots/dashboard-light.jpg)
+
+The workshop overview shows the repair queue, ticket counts, repair pipeline and recent activity.
+
+### Staff and customer access
+
+| Staff sign-in | Customer repair tracking |
+| --- | --- |
+| ![Staff sign-in](docs/screenshots/staff-login-light.jpg) | ![Customer ticket tracking](docs/screenshots/customer-tracking.jpg) |
+
+### Repair workflow and business management
+
+| Ticket management | Ticket creation |
+| --- | --- |
+| ![Repair ticket status](docs/screenshots/ticket-status.jpg) | ![Generate a ticket](docs/screenshots/generate-ticket.jpg) |
+| **Repair summary** | **Profit analytics** |
+| ![Repair summary](docs/screenshots/repair-summary.jpg) | ![Profit analytics](docs/screenshots/profit-analytics.jpg) |
+| **Customer feedback** | **Staff management** |
+| ![Customer feedback](docs/screenshots/customer-feedback.jpg) | ![Staff management](docs/screenshots/staff-management.jpg) |
+
+### Light and dark themes
+
+| Dark dashboard | Dark sign-in |
+| --- | --- |
+| ![Dark dashboard](docs/screenshots/dashboard-dark.jpg) | ![Dark sign-in](docs/screenshots/staff-login-dark.jpg) |
+
+[Browse the complete screenshot gallery (17 captures)](docs/screenshots/README.md)
 
 ### Source code and installation
 
