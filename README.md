@@ -14,7 +14,7 @@ A web-based system for managing repair tickets, customer records, repair service
 - Corrected branding on standalone authentication pages.
 - Improved email recovery availability.
 - Expanded mobile QA coverage.
-- No changes to business logic or the database schema in this update.
+- The original update did not change business logic; the fresh-install package additionally specifies utf8mb4 database table encoding for compatibility.
 
 ### System features
 
@@ -73,7 +73,7 @@ The ZIP contains the reconstructed latest application, a clean database schema, 
 4. Open `setup.php` locally and create your own owner account.
 5. Sign in and follow the included README for optional reset-code initialization and mail setup.
 
-Do not import this schema into an existing production database. The 29 application PHP files passed syntax checks; database import and end-to-end operation still require local MySQL/PHP runtime testing. The historical source branch and version tags have not yet been published.
+Do not import this schema into an existing production database. The 29 application PHP files passed syntax checks. [GitHub Actions fresh-install smoke tests](https://github.com/merylloi/loys-system/actions/runs/47094067225) passed using PHP and MariaDB, including clean SQL import, owner/staff authentication, ticket creation, customer tracking, payments, expenses, repair completion and Unicode audit logging. The tested download includes explicit utf8mb4 table defaults. Windows XAMPP and full browser, email and security testing have not been completed. The historical source branch and version tags have not yet been published.
 
 ---
 
