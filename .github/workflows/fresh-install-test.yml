@@ -33,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import pathlib, re, zipfile
+          import copy, pathlib, re, zipfile
           package = pathlib.Path('downloads/LOYS-System-v2.6.3-Fresh-Install.zip')
           target = 'loys_system/database/loys_shoe_repair.sql'
           candidate = package.with_suffix('.tmp')
@@ -45,7 +45,7 @@ jobs:
                   with zipfile.ZipFile(candidate, 'w') as out:
                       for entry in original.infolist():
                           data = corrected.encode('utf-8') if entry.filename == target else original.read(entry.filename)
-                          out.writestr(entry, data)
+                          out.writestr(copy.copy(entry), data)
                   with zipfile.ZipFile(candidate) as out:
                       assert out.testzip() is None
                       assert set(out.namelist()) == set(original.namelist())
