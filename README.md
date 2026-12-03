@@ -33,7 +33,7 @@ Screenshots of the latest system will be added here.
 
 ### Source code and installation
 
-The latest archived source is v2.6.3. The historical Git bundle is prepared locally; publication of the source branch and version tags is still pending.
+The latest archived source is v2.6.3. All 13 versions have been reconstructed and sanitized for source publication. The historical Git bundle passed secret-pattern checks, PHP syntax checks and Git integrity verification; publication of the source branch and version tags is still pending.
 
 The v2.6.3 update package is intended to preserve existing configuration, database and uploads. The reconstructed source archive is not a production deployment package.
 
@@ -63,4 +63,4 @@ The historical versions are listed newest first. Once the import is complete, ea
 
 </details>
 
-Production credentials, database dumps and client uploads are excluded from the prepared source history. Original backups should be retained separately. Reconstructed versions have not been runtime-tested as part of this import.
+Production configuration, database dumps and client uploads are excluded from the sanitized source history. The historical default owner reset credential and its hash were removed, production domain references were replaced with examples, and the site verification file was removed. Example configuration and a CLI-only reset-code initializer are included. Keep the original backups private and rotate any shared or reused production credentials. These reconstructed versions are not exact original releases and have not undergone a complete runtime or security audit.
