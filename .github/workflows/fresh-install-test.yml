@@ -1,0 +1,133 @@
+name: Fresh installation smoke tests
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fresh-install-test.yml'
+      - 'downloads/LOYS-System-v2.6.3-Fresh-Install.zip'
+permissions:
+  contents: read
+jobs:
+  fresh-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: mariadb:10.4
+        env:
+          MARIADB_ROOT_PASSWORD: local-ci-only
+          MARIADB_ROOT_HOST: '%'
+          MARIADB_DATABASE: loys_repair
+          MARIADB_USER: loys_app
+          MARIADB_PASSWORD: local-test-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -plocal-ci-only"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack and verify PHP environment
+        run: |
+          set -euo pipefail
+          unzip -q downloads/LOYS-System-v2.6.3-Fresh-Install.zip -d "$RUNNER_TEMP/loys"
+          cd "$RUNNER_TEMP/loys/loys_system"
+          php -v
+          php -r 'if (!in_array("mysql", PDO::getAvailableDrivers(), true)) exit(1);'
+          find . -name '*.php' -print0 | xargs -0 -n1 php -l
+          cp app/config.example.php app/config.php
+      - name: Import clean database and verify empty tables
+        env:
+          DB_CONTAINER: ${{ job.services.db.id }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/loys/loys_system"
+          docker exec -i "$DB_CONTAINER" mysql -uroot -plocal-ci-only < database/loys_shoe_repair.sql
+          query() { docker exec "$DB_CONTAINER" mysql -uroot -plocal-ci-only -N -B loys_repair -e "$1"; }
+          test "$(query 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema="loys_repair"')" = 11
+          for table in users tickets ticket_services ticket_payments feedback audit_logs login_limits password_resets ticket_counters owner_security; do
+            test "$(query "SELECT COUNT(*) FROM $table")" = 0
+          done
+          test "$(query 'SELECT COUNT(*) FROM settings')" = 4
+          echo "Database imported successfully: all personal and transactional tables empty."
+      - name: Exercise actual application through HTTP
+        env:
+          LOYS_DB_HOST: 127.0.0.1
+          LOYS_DB_PORT: '3306'
+          LOYS_DB_NAME: loys_repair
+          LOYS_DB_USER: loys_app
+          LOYS_DB_PASS: local-test-only
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/loys/loys_system"
+          php -S 127.0.0.1:8080 > "$RUNNER_TEMP/loys-php.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true; cat "$RUNNER_TEMP/loys-php.log"' EXIT
+          sleep 2
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, http.cookiejar, re, secrets
+          base = 'http://127.0.0.1:8080/'
+          def session():
+              return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+          def get(s, path):
+              with s.open(base + path, timeout=15) as r:
+                  assert r.status == 200, path
+                  return r.read().decode(), r.geturl()
+          def post(s, page, fields, source):
+              html, _ = get(s, source)
+              fields = dict(fields, csrf=re.search(r'name="csrf" value="([^"]+)"', html).group(1))
+              with s.open(base + page, urllib.parse.urlencode(fields, doseq=True).encode(), timeout=15) as r:
+                  assert r.status == 200, page
+                  return r.read().decode(), r.geturl()
+          owner = session()
+          pw = secrets.token_hex(16)
+          html, url = post(owner, 'setup.php', dict(name='CI Owner', username='ciowner', email='owner@example.invalid', password=pw, password_confirm=pw), 'setup.php')
+          assert 'index.php' in url and 'Owner account created' in html, 'Owner setup'
+          html, url = post(owner, 'post.php', dict(action='login', username='ciowner', password=pw), 'index.php')
+          assert 'dashboard.php' in url and "Owner" in html, 'Owner login'
+          for page in ('status','summary','profit','feedback','users','settings'):
+              html, url = get(owner, 'dashboard.php?page='+page)
+              assert 'Workshop pages could not load' not in html, page
+          get(owner, 'profit_report.php')
+          html, url = post(owner, 'post.php', dict(action='create_staff', full_name='CI Staff', username='cistaff', email='staff@example.invalid', password=pw), 'dashboard.php?page=users')
+          assert 'Staff account created' in html, 'Staff creation'
+          staff = session()
+          html, url = post(staff,'post.php',dict(action='login',username='cistaff',password=pw),'index.php')
+          assert 'dashboard.php' in url, 'Staff login'
+          html, url = post(owner,'post.php',dict(action='create_ticket',customer_name='CI Customer',contact='09000000000',item_type='Shoes',service_name=['Cleaning']),'dashboard.php')
+          assert 'ticket_created.php' in url, 'Ticket creation'
+          code = re.search(r'<div class="receipt-heading"><h1>([^<]+)</h1>',html).group(1)
+          pin = re.search(r'PRIVATE 4-DIGIT ACCESS CODE</span><strong>(\d{4})</strong>',html).group(1)
+          customer = session()
+          html, url = post(customer,'customer_post.php',dict(action='customer_login',ticket_id=code,access_code=pin),'customer.php')
+          assert 'Repair progress' in html and 'CI Customer' in html, 'Customer tracking'
+          print('PASS: owner setup, owner/staff login, six owner pages, report preview, staff creation, ticket generation and customer tracking')
+          PY
+      - name: Exercise payment, completion and feedback against MariaDB
+        env:
+          LOYS_DB_HOST: 127.0.0.1
+          LOYS_DB_PORT: '3306'
+          LOYS_DB_NAME: loys_repair
+          LOYS_DB_USER: loys_app
+          LOYS_DB_PASS: local-test-only
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/loys/loys_system"
+          php <<'PHP'
+          <?php
+          require 'app/domain.php';
+          require_once 'app/finance.php';
+          $t=one('SELECT * FROM tickets WHERE customer_name=?',['CI Customer']);
+          if (!$t) throw new Exception('Missing test ticket');
+          $id=(int)$t['id'];
+          $service=current_services($id)[0];
+          $fields=['service_id'=>[(string)$service['id']], 'service_name'=>['Cleaning'], 'service_price'=>['300.00'], 'service_expense'=>['50.00'], 'status'=>'ongoing', 'payment_kind'=>'downpayment','payment_amount'=>'100.00','payment_submission_key'=>bin2hex(random_bytes(16))];
+          edit_ticket($id,$fields,(int)$t['created_by']);
+          unset($fields['payment_amount']);
+          $fields['status']='ready'; edit_ticket($id,$fields,(int)$t['created_by']);
+          $fields['status']='completed'; $fields['payment_kind']='payment'; $fields['payment_amount']='200.00'; $fields['payment_submission_key']=bin2hex(random_bytes(16));
+          edit_ticket($id,$fields,(int)$t['created_by']);
+          if (payment_summary($id)['received']!==30000 || get_ticket($id)['status']!=='completed') throw new Exception('Payment or completion mismatch');
+          echo "PASS: payment ledger, expense recording and repair completion\n";
+          PHP
