@@ -1,0 +1,25 @@
+name: Import verified LOYS version history
+on:
+  push:
+    branches: [main]
+    paths:
+      - loys-system-history.bundle
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.repository == 'merylloi/loys-system'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and import complete historical bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '39e50f6fbae07c52103699067084be3216f7c101f6972cf43c322f086e7de900  loys-system-history.bundle' | sha256sum --check
+          git bundle verify loys-system-history.bundle
+          git fetch ./loys-system-history.bundle refs/heads/main:refs/heads/historical-main 'refs/tags/*:refs/tags/*'
+          test "$(git rev-parse historical-main)" = '08a91a6477bc7e2b0ad9e863e2505fd55494ce86'
+          test "$(git tag --list 'v*' | wc -l)" -eq 13
+          git push --atomic origin refs/heads/historical-main:refs/heads/historical-main $(git tag --list 'v*' | sed 's|^|refs/tags/|')
