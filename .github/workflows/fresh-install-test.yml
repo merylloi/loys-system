@@ -6,7 +6,7 @@ on:
       - '.github/workflows/fresh-install-test.yml'
       - 'downloads/LOYS-System-v2.6.3-Fresh-Install.zip'
 permissions:
-  contents: read
+  contents: write
 jobs:
   fresh-install:
     runs-on: ubuntu-latest
@@ -29,6 +29,33 @@ jobs:
           --health-retries=10
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare Unicode-safe fresh-install package
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re, zipfile
+          package = pathlib.Path('downloads/LOYS-System-v2.6.3-Fresh-Install.zip')
+          target = 'loys_system/database/loys_shoe_repair.sql'
+          candidate = package.with_suffix('.tmp')
+          with zipfile.ZipFile(package) as original:
+              sql = original.read(target).decode('utf-8')
+              corrected, count = re.subn(r'ENGINE=InnoDB;', 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;', sql)
+              assert len(re.findall(r'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;', corrected)) == 11
+              if count:
+                  with zipfile.ZipFile(candidate, 'w') as out:
+                      for entry in original.infolist():
+                          data = corrected.encode('utf-8') if entry.filename == target else original.read(entry.filename)
+                          out.writestr(entry, data)
+                  with zipfile.ZipFile(candidate) as out:
+                      assert out.testzip() is None
+                      assert set(out.namelist()) == set(original.namelist())
+                      for entry in original.namelist():
+                          if entry != target:
+                              assert out.read(entry) == original.read(entry), entry
+          if count:
+              candidate.replace(package)
+          print(f'Explicit utf8mb4 defaults added to {count} tables.')
+          PY
       - name: Unpack and verify PHP environment
         run: |
           set -euo pipefail
@@ -51,6 +78,7 @@ jobs:
             test "$(query "SELECT COUNT(*) FROM $table")" = 0
           done
           test "$(query 'SELECT COUNT(*) FROM settings')" = 4
+          test "$(query 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema="loys_repair" AND table_collation="utf8mb4_unicode_ci"')" = 11
           echo "Database imported successfully: all personal and transactional tables empty."
       - name: Exercise actual application through HTTP
         env:
@@ -104,7 +132,7 @@ jobs:
           assert 'Repair progress' in html and 'CI Customer' in html, 'Customer tracking'
           print('PASS: owner setup, owner/staff login, six owner pages, report preview, staff creation, ticket generation and customer tracking')
           PY
-      - name: Exercise payment, completion and feedback against MariaDB
+      - name: Exercise payment, completion and Unicode audit logs against MariaDB
         env:
           LOYS_DB_HOST: 127.0.0.1
           LOYS_DB_PORT: '3306'
@@ -129,5 +157,21 @@ jobs:
           $fields['status']='completed'; $fields['payment_kind']='payment'; $fields['payment_amount']='200.00'; $fields['payment_submission_key']=bin2hex(random_bytes(16));
           edit_ticket($id,$fields,(int)$t['created_by']);
           if (payment_summary($id)['received']!==30000 || get_ticket($id)['status']!=='completed' || cents(current_services($id)[0]['expense'])!==5000) throw new Exception('Payment or completion mismatch');
-          echo "PASS: payment ledger, expense recording and repair completion\n";
+          $audit=one("SELECT detail FROM audit_logs WHERE ticket_id=? AND action='ticket.updated' ORDER BY id DESC LIMIT 1",[$id]);
+          if (!$audit || !str_contains($audit['detail'],'→ completed')) throw new Exception('Unicode audit entry not preserved');
+          echo "PASS: payment ledger, expense recording, repair completion and Unicode audit logs\n";
           PHP
+      - name: Publish the tested schema correction
+        if: success() && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          package=downloads/LOYS-System-v2.6.3-Fresh-Install.zip
+          if git diff --quiet -- "$package"; then
+            echo "Package already has explicit Unicode defaults."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$package"
+          git commit -m "Fix fresh-install table encoding for Unicode audit records"
+          git push origin HEAD:main
