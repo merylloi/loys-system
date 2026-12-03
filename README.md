@@ -61,11 +61,19 @@ The workshop overview shows the repair queue, ticket counts, repair pipeline and
 
 [Browse the complete screenshot gallery (17 captures)](docs/screenshots/README.md)
 
-### Source code and installation
+### Download v2.6.3 — fresh installation
 
-The latest archived source is v2.6.3. All 13 versions have been reconstructed and sanitized for source publication. The historical Git bundle passed secret-pattern checks, PHP syntax checks and Git integrity verification; publication of the source branch and version tags is still pending.
+**[Download the complete v2.6.3 fresh-install ZIP](downloads/LOYS-System-v2.6.3-Fresh-Install.zip)**
 
-The v2.6.3 update package is intended to preserve existing configuration, database and uploads. The reconstructed source archive is not a production deployment package.
+The ZIP contains the reconstructed latest application, a clean database schema, example configuration, and installation instructions. It includes no original customer records, staff or owner accounts, repair history, payments, feedback, uploaded photos, or production credentials. The SQL creates 11 tables and seeds only four non-personal application defaults.
+
+1. Extract the ZIP into a new local XAMPP project folder.
+2. Import `database/loys_shoe_repair.sql` into a fresh database.
+3. Copy `app/config.example.php` to `app/config.php` and set your own database credentials.
+4. Open `setup.php` locally and create your own owner account.
+5. Sign in and follow the included README for optional reset-code initialization and mail setup.
+
+Do not import this schema into an existing production database. The 29 application PHP files passed syntax checks; database import and end-to-end operation still require local MySQL/PHP runtime testing. The historical source branch and version tags have not yet been published.
 
 ---
 
